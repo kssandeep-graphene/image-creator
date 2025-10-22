@@ -1,0 +1,119 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+  schemas   = ["app"]
+}
+
+model Project {
+  id          String   @id @default(cuid())
+  projectId   String   @unique // User-defined project ID
+  name        String
+  description String?
+  rules       String[] // Array of generation rules
+  inputPrompt String?
+  outputPrompt String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  isArchived  Boolean  @default(false)
+  
+  // Relations
+  images      Image[]
+  generations Generation[]
+  
+  @@map("projects")
+  @@schema("app")
+}
+
+model Image {
+  id          String    @id @default(cuid())
+  filename    String
+  originalName String?
+  url         String    // Azure Blob Storage URL
+  thumbnailUrl String?  // Thumbnail URL
+  cdnUrl      String?   // CDN URL
+  mimeType    String
+  size        Int       // File size in bytes
+  width       Int?
+  height      Int?
+  isUploaded  Boolean   @default(false) // false = generated, true = uploaded
+  isBaseImage Boolean   @default(false) // Used as base image for generation
+  createdAt   DateTime  @default(now())
+  
+  // Relations
+  projectId   String?
+  project     Project?  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  generations Generation[] @relation("GeneratedImages")
+  baseFor     Generation[] @relation("BaseImages")
+  
+  @@map("images")
+  @@schema("app")
+}
+
+model Generation {
+  id              String   @id @default(cuid())
+  prompt          String
+  negativePrompt  String?
+  model           String   // Model used (gemini-2.5-flash, imagen-4-ultra, etc.)
+  aspectRatio     String?  // 1:1, 16:9, etc.
+  width           Int?     // Custom width in pixels
+  height          Int?     // Custom height in pixels
+  numberOfImages  Int      @default(1)
+  temperature     Float?   // For models that support it
+  safetyLevel     String?  // Safety filter level
+  status          GenerationStatus @default(PENDING)
+  error           String?  // Error message if failed
+  requestId       String?  // External API request ID for polling
+  createdAt       DateTime @default(now())
+  completedAt     DateTime?
+  
+  // Relations
+  projectId       String
+  project         Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  generatedImages Image[]  @relation("GeneratedImages")
+  baseImages      Image[]  @relation("BaseImages")
+  
+  @@map("generations")
+  @@schema("app")
+}
+
+enum GenerationStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+  
+  @@schema("app")
+}
+
+// Future auth models for modular development
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@map("users")
+  @@schema("app")
+}
+
+model ApiKey {
+  id        String   @id @default(cuid())
+  name      String
+  key       String   @unique
+  userId    String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  expiresAt DateTime?
+  
+  @@map("api_keys")
+  @@schema("app")
+}
